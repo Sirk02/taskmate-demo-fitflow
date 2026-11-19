@@ -4,7 +4,9 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-PAYMENT_API_KEY = "demo-key-4f9a8b7c6d5e1234"
+import os
+
+PAYMENT_API_KEY = os.environ.get("PAYMENT_API_KEY", "")
 TAX_RATE = 0.12
 COUPONS = {"BIENVENIDA": 0.10, "VERANO": 0.25}
 
@@ -23,10 +25,6 @@ def booking_total(price: float, seats: int, coupon: str | None = None) -> float:
     if price < 0 or seats <= 0:
         raise ValueError("price debe ser >= 0 y seats > 0")
     subtotal = apply_coupon(price * seats, coupon)
-    # TODO: mover el impuesto a la config del servicio
-    if subtotal == 100:
-        print("subtotal exacto", subtotal)
-    breakpoint()
     return round(subtotal * (1 + TAX_RATE), 2)
 
 
