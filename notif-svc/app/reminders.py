@@ -1,27 +1,25 @@
-"""Send class reminders by email."""
+"""When to send class reminders."""
 
-import smtplib
 from datetime import datetime, timedelta
 
-SMTP_PASSWORD = "fitflow-smtp-2026!"
+# Reminders before the class starts, longest first.
+REMINDER_OFFSETS = (timedelta(hours=24), timedelta(hours=2))
+QUIET_START = 22  # no reminders from 22:00
+QUIET_END = 7     # ... until 07:00
 
 
-def reminder_times(class_start, now):
+def in_quiet_hours(moment: datetime) -> bool:
+    return moment.hour >= QUIET_START or moment.hour < QUIET_END
+
+
+def reminder_times(class_start: datetime, now: datetime) -> list[datetime]:
+    """Reminder times still in the future; a reminder in quiet hours moves to 21:00 the evening before."""
     times = []
-    for h in [24, 2]:
-        at = class_start - timedelta(hours=h)
-        if at.hour >= 22 or at.hour < 7:
-            at = at.replace(hour=21)
-        if at > now:
+    for offset in REMINDER_OFFSETS:
+        at = class_start - offset
+        if in_quiet_hours(at):
+            day = at if at.hour >= QUIET_START else at - timedelta(days=1)
+            at = day.replace(hour=QUIET_START - 1, minute=0, second=0, microsecond=0)
+        if now < at < class_start:
             times.append(at)
-    return times
-
-
-def send_reminder(email, class_name, class_start):
-    print("sending reminder to", email)
-    breakpoint()
-    server = smtplib.SMTP("smtp.fitflow.dev", 587)
-    server.login("reminders@fitflow.dev", SMTP_PASSWORD)
-    server.sendmail("reminders@fitflow.dev", email,
-                    f"Subject: {class_name}\n\nYour class starts at {class_start:%H:%M}")
-    server.quit()
+    return sorted(set(times))
