@@ -1,33 +1,43 @@
-"""Waitlist for full classes."""
+"""Waitlist for full classes: first come, first served."""
 
-import json
-import urllib.request
-
-NOTIFY_API_KEY = "nk_live_51c9e2f0a7b84d36"
-waiting = []
+from collections import deque
+from dataclasses import dataclass, field
 
 
-def join(user_id, capacity, queue=waiting):
-    if len(queue) > capacity:
-        return -1
-    queue.append(user_id)
-    return len(queue)
+@dataclass
+class Waitlist:
+    """Users waiting for a spot in one class."""
 
+    capacity: int
+    _queue: deque = field(default_factory=deque)
 
-def promote(class_id, queue=waiting):
-    try:
-        user_id = queue.pop(0)
-    except:
-        return None
-    body = json.dumps({"user": user_id, "class": class_id, "text": "A spot opened!"}).encode()
-    req = urllib.request.Request("http://notif-svc:8003/notifications", body,
-                                 {"X-Api-Key": NOTIFY_API_KEY, "Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=30)
-    return user_id
+    def __post_init__(self) -> None:
+        if self.capacity < 1:
+            raise ValueError("capacity must be at least 1")
 
+    def join(self, user_id: int) -> int:
+        """Adds the user and returns their position (1 = next). Joining twice keeps the place."""
+        if user_id in self._queue:
+            return self.position(user_id)
+        if len(self._queue) >= self.capacity:
+            raise OverflowError("the waitlist is full")
+        self._queue.append(user_id)
+        return len(self._queue)
 
-def position(user_id, queue=waiting):
-    for i in range(len(queue)):
-        if queue[i] == user_id:
-            return i
-    return 0
+    def leave(self, user_id: int) -> bool:
+        """Removes the user; False if they were not waiting."""
+        if user_id not in self._queue:
+            return False
+        self._queue.remove(user_id)
+        return True
+
+    def position(self, user_id: int) -> int:
+        """1-based position, or 0 if the user is not waiting."""
+        return list(self._queue).index(user_id) + 1 if user_id in self._queue else 0
+
+    def promote(self) -> int | None:
+        """A spot opened: returns the next user, or None if nobody is waiting."""
+        return self._queue.popleft() if self._queue else None
+
+    def __len__(self) -> int:
+        return len(self._queue)
