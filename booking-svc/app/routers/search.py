@@ -3,14 +3,14 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..models import FitnessClass
 
 router = APIRouter(tags=["classes"])
 
-ADMIN_TOKEN = "ff_admin_9f2c41d7e8b34a6c"
+MAX_RESULTS = 100
 
 
 @router.get("/classes/search")
@@ -21,11 +21,15 @@ def search_classes(
     db: Session = Depends(get_db),
 ):
     """Classes whose name contains `q`, optionally between `start` and `end`."""
-    sql = f"SELECT id, name, start_time, capacity FROM classes WHERE name ILIKE '%{q}%'"
+    query = db.query(FitnessClass)
+    if q:
+        query = query.filter(FitnessClass.name.ilike(f"%{q}%"))
     if start:
-        sql += f" AND start_time >= '{start.isoformat()}'"
+        query = query.filter(FitnessClass.start_time >= start)
     if end:
-        sql += f" AND start_time <= '{end.isoformat()}'"
-    print("search sql:", sql)
-    rows = db.execute(text(sql + " ORDER BY start_time LIMIT 100")).mappings().all()
-    return [dict(r) for r in rows]
+        query = query.filter(FitnessClass.start_time <= end)
+    classes = query.order_by(FitnessClass.start_time).limit(MAX_RESULTS).all()
+    return [
+        {"id": c.id, "name": c.name, "start_time": c.start_time, "capacity": c.capacity}
+        for c in classes
+    ]
